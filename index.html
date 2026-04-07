@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Numerical Optimization Laboratory</title>
+
+<!-- Plotly for 3D surface + contour -->
+<script src="https://cdn.plot.ly/plotly-2.30.0.min.js"></script>
+<!-- Chart.js for convergence -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+
+<style>
+/* ═══════════════════════════════════════════════
+   DESIGN TOKENS
+═══════════════════════════════════════════════ */
+:root {
+  --bg:       #070B14;
+  --bg2:      #0C1220;
+  --bg3:      #111827;
+  --border:   #1E293B;
+  --border2:  #2D3F55;
+  --text1:    #EEF4FF;
+  --text2:    #8BA3C4;
+  --text3:    #4B6480;
+  --accent:   #38BDF8;
+  --accent2:  #0EA5E9;
+  --sd:       #22D3EE;    /* steepest descent — cyan */
+  --nm:       #F97316;    /* newton — vivid orange */
+  --green:    #34D399;
+  --yellow:   #FBBF24;
+  --red:      #F87171;
+  --glow-sd:  0 0 24px rgba(34,211,238,0.25);
+  --glow-nm:  0 0 24px rgba(249,115,22,0.25);
+  --radius:   12px;
+  --radius-sm:8px;
+}
+
+/* ═══════════════════════════════════════════════
+   RESET & BASE
+═══════════════════════════════════════════════ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text1);
+  font-family: 'DM Sans', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Subtle grid background */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(56,189,248,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56,189,248,0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ═══════════════════════════════════════════════
+   HEADER
+═══════════════════════════════════════════════ */
+header {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, #0C1525 0%, var(--bg) 100%);
+  padding: 0 32px;
+  z-index: 10;
+}
+
+.header-inner {
+  max-width: 1800px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 68px;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+}
+
+.logo-icon {
+  width: 38px; height: 38px;
+  background: linear-gradient(135deg, var(--accent2), #818CF8);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  flex-shrink: 0;
+  box-shadow: 0 0 20px rgba(56,189,248,0.3);
+}
+
+.logo-text {
+  font-family: 'Syne', sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text1);
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+
+.logo-sub {
+  font-family: 'DM Sans', sans-serif;
+  font-size: 10px;
+  color: var(--text3);
+  letter-spacing: 0.5px;
+  margin-top: 1px;
+}
+
+.header-divider {
+  width: 1px; height: 32px;
+  background: var(--border2);
+  margin: 0 4px;
+}
+
+.func-badge {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  color: var(--accent);
+  background: rgba(56,189,248,0.08);
+  border: 1px solid rgba(56,189,248,0.2);
+  border-radius: 20px;
+  padding: 4px 14px;
+  transition: all 0.3s;
+}
+
+.header-status {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--text3);
+  transition: all 0.4s;
+}
+.status-dot.running { background: var(--green); box-shadow: 0 0 8px var(--green); animation: pulse 1.2s infinite; }
+.status-dot.done    { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+.status-text {
+  font-size: 11px;
+  color: var(--text2);
+  font-family: 'JetBrains Mono', monospace;
+}
+
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+/* ═══════════════════════════════════════════════
+   LAYOUT
+═══════════════════════════════════════════════ */
+.app {
+  position: relative;
+  max-width: 1800px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 0;
+  min-height: calc(100vh - 68px);
+  z-index: 1;
+}
+
+/* ── Sidebar ── */
+.sidebar {
+  border-right: 1px solid var(--border);
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  max-height: calc(100vh - 68px);
+  position: sticky;
+  top: 0;
+}
+
+/* ── Main ── */
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+}
+
+/* ═══════════════════════════════════════════════
+   CARDS / SECTIONS
+═══════════════════════════════════════════════ */
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+}
+
+.card-title {
+  font-family: 'Syne', sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-title::before {
+  content: '';
+  display: block;
+  width: 3px; height: 12px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+/* ═══════════════════════════════════════════════
+   FORM ELEMENTS
+═══════════════════════════════════════════════ */
+label {
+  font-size: 11px;
+  color: var(--text2);
+  display: block;
+  margin-bottom: 5px;
+  font-weight: 500;
+}
+
+input[type="text"], input[type="number"], select {
+  width: 100%;
+  background: var(--bg3);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius-sm);
+  color: var(--text1);
+  padding: 8px 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+input:focus, select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(56,189,248,0.12);
+}
+select {
+  cursor: pointer;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238BA3C4' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 30px;
+}
+select option { background: var(--bg3); }
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.field { margin-bottom: 10px; }
+.field:last-child { margin-bottom: 0; }
+
+/* ═══════════════════════════════════════════════
+   BUTTONS
+═══════════════════════════════════════════════ */
+.btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 18px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: 'Syne', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  transition: all 0.2s;
+  width: 100%;
+}
+
+.btn-run {
+  background: linear-gradient(135deg, #059669, #10B981);
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(16,185,129,0.25);
+}
+.btn-run:hover { transform: translateY(-1px); box-shadow: 0 6px 24px rgba(16,185,129,0.35); }
+.btn-run:active { transform: translateY(0); }
+.btn-run:disabled { background: var(--bg3); color: var(--text3); box-shadow: none; cursor: not-allowed; transform: none; }
+
+.btn-pause {
+  background: linear-gradient(135deg, #0369A1, #0EA5E9);
+  color: #fff;
+  box-shadow: 0 4px 16px rgba(14,165,233,0.2);
+}
+.btn-pause:hover { transform: translateY(-1px); }
+.btn-pause:disabled { background: var(--bg3); color: var(--text3); box-shadow: none; cursor: not-allowed; transform: none; }
+
+.btn-reset {
+  background: transparent;
+  color: var(--text2);
+  border: 1px solid var(--border2);
+}
+.btn-reset:hover { border-color: var(--red); color: var(--red); }
+
+.btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* ═══════════════════════════════════════════════
+   SLIDER
+═══════════════════════════════════════════════ */
+.slider-wrap { display: flex; align-items: center; gap: 10px; }
+.slider-label { font-size: 10px; color: var(--text3); white-space: nowrap; }
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  height: 4px;
+  background: var(--border2);
+  border-radius: 2px;
+  outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  box-shadow: 0 0 6px rgba(56,189,248,0.5);
+  transition: box-shadow 0.2s;
+}
+input[type="range"]::-webkit-slider-thumb:hover {
+  box-shadow: 0 0 12px rgba(56,189,248,0.7);
+}
+
+/* ═══════════════════════════════════════════════
+   PROGRESS BAR
+═══════════════════════════════════════════════ */
+.progress-track {
+  width: 100%;
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--accent2), var(--accent));
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+
+/* ═══════════════════════════════════════════════
+   STAT CARDS ROW
+═══════════════════════════════════════════════ */
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg2);
+}
+
+.stat-card {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  text-align: center;
+  transition: border-color 0.3s;
+}
+.stat-card.sd-card { border-color: rgba(34,211,238,0.2); }
+.stat-card.nm-card { border-color: rgba(249,115,22,0.2); }
+.stat-card.spd-card { border-color: rgba(52,211,153,0.2); }
+
+.stat-val {
+  font-family: 'Syne', sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+.stat-val.sd { color: var(--sd); }
+.stat-val.nm { color: var(--nm); }
+.stat-val.spd { color: var(--green); }
+
+.stat-lbl {
+  font-size: 8.5px;
+  color: var(--text3);
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+/* ═══════════════════════════════════════════════
+   PLOTS AREA
+═══════════════════════════════════════════════ */
+.plots-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.plot-panel {
+  padding: 14px 16px;
+  border-right: 1px solid var(--border);
+}
+.plot-panel:last-child { border-right: none; }
+
+.plot-title {
+  font-family: 'Syne', sans-serif;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--text2);
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plot-legend {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+.legend-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  color: var(--text2);
+}
+.legend-dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+#plot3d, #plot2d {
+  width: 100%;
+  height: 380px;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+/* ═══════════════════════════════════════════════
+   BOTTOM SECTION — convergence + tables + log
+═══════════════════════════════════════════════ */
+.bottom-section {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  min-height: 300px;
+}
+
+.bottom-panel {
+  padding: 14px 16px;
+  border-right: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+  overflow: auto;
+}
+.bottom-panel:last-child { border-right: none; }
+
+.panel-title {
+  font-family: 'Syne', sans-serif;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: var(--text3);
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+canvas#convChart { width: 100% !important; height: 220px !important; }
+
+/* ═══════════════════════════════════════════════
+   TABLES
+═══════════════════════════════════════════════ */
+.tables-split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  height: 100%;
+}
+
+.table-sub-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+}
+.table-sub-title.sd { color: var(--sd); border-color: rgba(34,211,238,0.2); }
+.table-sub-title.nm { color: var(--nm); border-color: rgba(249,115,22,0.2); }
+
+.tbl-wrap { overflow-y: auto; max-height: 240px; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+}
+thead th {
+  position: sticky; top: 0;
+  background: var(--bg);
+  color: var(--text3);
+  padding: 4px 6px;
+  text-align: right;
+  font-size: 8.5px;
+  letter-spacing: 0.5px;
+  border-bottom: 1px solid var(--border);
+  z-index: 2;
+}
+thead th:first-child { text-align: center; }
+tbody tr {
+  border-bottom: 1px solid rgba(30,41,59,0.5);
+  transition: background 0.15s;
+}
+tbody tr:hover { background: rgba(56,189,248,0.04); }
+tbody tr.converged-row { background: rgba(56,189,248,0.06); }
+tbody td {
+  padding: 4px 6px;
+  text-align: right;
+  color: var(--text2);
+}
+tbody td:first-child { text-align: center; color: var(--text3); }
+tbody tr.converged-row td { color: var(--text1); font-weight: 700; }
+
+/* ═══════════════════════════════════════════════
+   LOG BOX
+═══════════════════════════════════════════════ */
+.log-box {
+  background: #050810;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  line-height: 1.7;
+  color: #4ADE80;
+  overflow-y: auto;
+  max-height: 260px;
+  white-space: pre;
+}
+.log-box .log-heading { color: #38BDF8; }
+.log-box .log-dim     { color: #2D4A5E; }
+.log-box .log-warn    { color: #FBBF24; }
+
+/* ═══════════════════════════════════════════════
+   LIVE STATUS BAR
+═══════════════════════════════════════════════ */
+.live-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--border);
+  background: var(--bg2);
+}
+.live-side {
+  padding: 8px 20px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  border-right: 1px solid var(--border);
+}
+.live-side:last-child { border-right: none; }
+.live-side.sd-side { color: var(--sd); }
+.live-side.nm-side { color: var(--nm); }
+
+/* ═══════════════════════════════════════════════
+   METHOD LEGEND PILLS (sidebar)
+═══════════════════════════════════════════════ */
+.method-pills {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.method-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+}
+.method-pill.sd-pill {
+  background: rgba(34,211,238,0.06);
+  border-color: rgba(34,211,238,0.2);
+}
+.method-pill.nm-pill {
+  background: rgba(249,115,22,0.06);
+  border-color: rgba(249,115,22,0.2);
+}
+.pill-icon {
+  width: 32px; height: 32px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  flex-shrink: 0;
+}
+.sd-pill .pill-icon { background: rgba(34,211,238,0.15); }
+.nm-pill .pill-icon { background: rgba(249,115,22,0.15); }
+.pill-name {
+  font-family: 'Syne', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 1px;
+}
+.sd-pill .pill-name { color: var(--sd); }
+.nm-pill .pill-name { color: var(--nm); }
+.pill-desc { font-size: 9.5px; color: var(--text3); line-height: 1.4; }
+
+/* ═══════════════════════════════════════════════
+   SCRUBBER
+═══════════════════════════════════════════════ */
+.scrubber-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.scrubber-info {
+  display: flex;
+  justify-content: space-between;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--text3);
+}
+
+/* ═══════════════════════════════════════════════
+   ANIMATIONS
+═══════════════════════════════════════════════ */
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+.fade-in { animation: fadeIn 0.4s ease forwards; }
+
+/* ═══════════════════════════════════════════════
+   SCROLLBAR
+═══════════════════════════════════════════════ */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+/* ═══════════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════════ */
+@media (max-width: 1100px) {
+  .app { grid-template-columns: 260px 1fr; }
+  .stats-row { grid-template-columns: repeat(4, 1fr); }
+  .plots-row { grid-template-columns: 1fr; }
+  .bottom-section { grid-template-columns: 1fr; }
+}
+@media (max-width: 768px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar { max-height: none; position: static; border-right: none; border-bottom: 1px solid var(--border); }
+  .stats-row { grid-template-columns: repeat(2, 1fr); }
+}
+</style>
+</head>
+<body>
+
+<!-- ═══ HEADER ═══ -->
+<header>
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">◈</div>
+      <div>
+        <div class="logo-text">Optimization Lab</div>
+        <div class="logo-sub">Numerical Methods · Live Visualization</div>
+      </div>
+    </div>
+    <div class="header-divider"></div>
+    <div id="funcBadge" class="func-badge">f = x² + 4y²</div>
+    <div class="header-status">
+      <div id="statusDot" class="status-dot"></div>
+      <div id="statusText" class="status-text">ready</div>
+    </div>
+  </div>
+</header>
+
+<!-- ═══ APP ═══ -->
+<div class="app">
+
+  <!-- ── SIDEBAR ── -->
+  <aside class="sidebar">
+
+    <!-- Function Selector -->
+    <div class="card">
+      <div class="card-title">Objective Function</div>
+      <div class="field">
+        <label>Select Function</label>
+        <select id="funcSelect" onchange="onFuncChanged()">
+          <option value="0">Elliptic Bowl  —  x² + 4y²</option>
+          <option value="1">Sphere  —  x² + y²</option>
+          <option value="2">Rosenbrock  —  banana valley</option>
+          <option value="3">Himmelblau  —  four minima</option>
+          <option value="4">Beale Function</option>
+        </select>
+      </div>
+      <div style="font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--accent); background:rgba(56,189,248,0.06); border:1px solid rgba(56,189,248,0.15); border-radius:6px; padding:8px 10px; margin-top:4px;">
+        <span id="funcFormula">f(x,y) = x² + 4y²</span>
+      </div>
+    </div>
+
+    <!-- Initial Point -->
+    <div class="card">
+      <div class="card-title">Initial Point</div>
+      <div class="field-row">
+        <div class="field">
+          <label>x₀</label>
+          <input type="number" id="x0" value="3" step="0.5">
+        </div>
+        <div class="field">
+          <label>y₀</label>
+          <input type="number" id="y0" value="2" step="0.5">
+        </div>
+      </div>
+    </div>
+
+    <!-- Solver Settings -->
+    <div class="card">
+      <div class="card-title">Solver Settings</div>
+      <div class="field">
+        <label>Max Iterations</label>
+        <input type="number" id="maxIter" value="300" min="1" max="2000">
+      </div>
+      <div class="field">
+        <label>Tolerance (convergence)</label>
+        <input type="text" id="tol" value="1e-9">
+      </div>
+      <div class="field">
+        <label>Newton step α (1.0 = full)</label>
+        <input type="number" id="newtonAlpha" value="1" step="0.1" min="0.01" max="2">
+      </div>
+    </div>
+
+    <!-- Animation Speed -->
+    <div class="card">
+      <div class="card-title">Animation Speed</div>
+      <div class="slider-wrap" style="margin-bottom:8px;">
+        <span class="slider-label">🐢</span>
+        <input type="range" id="speedSlider" min="30" max="1000" value="480">
+        <span class="slider-label">🐇</span>
+      </div>
+      <div class="scrubber-wrap">
+        <div class="scrubber-info">
+          <span>Step Scrubber</span>
+          <span id="scrubLabel">— / —</span>
+        </div>
+        <input type="range" id="stepScrubber" min="0" max="0" value="0" disabled oninput="onScrub(this.value)">
+        <div class="progress-track"><div id="progressFill" class="progress-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="card">
+      <div class="card-title">Controls</div>
+      <button class="btn btn-run" id="btnRun" onclick="onRun()">▶  Run Optimization</button>
+      <div class="btn-row">
+        <button class="btn btn-pause" id="btnPause" onclick="onPause()" disabled>⏸  Pause</button>
+        <button class="btn btn-reset" onclick="onReset()">↺  Reset</button>
+      </div>
+    </div>
+
+    <!-- Method Legend -->
+    <div class="card">
+      <div class="card-title">Methods</div>
+      <div class="method-pills">
+        <div class="method-pill sd-pill">
+          <div class="pill-icon">▸▸</div>
+          <div>
+            <div class="pill-name">Steepest Descent</div>
+            <div class="pill-desc">Exact line search · zigzag path · linear convergence</div>
+          </div>
+        </div>
+        <div class="method-pill nm-pill">
+          <div class="pill-icon">△</div>
+          <div>
+            <div class="pill-name">Newton's Method</div>
+            <div class="pill-desc">Hessian inverse · direct path · quadratic convergence</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ── MAIN ── -->
+  <main class="main">
+
+    <!-- Stats row -->
+    <div class="stats-row">
+      <div class="stat-card sd-card">
+        <div class="stat-val sd" id="sdIter">—</div>
+        <div class="stat-lbl">SD Iterations</div>
+      </div>
+      <div class="stat-card nm-card">
+        <div class="stat-val nm" id="nmIter">—</div>
+        <div class="stat-lbl">NM Iterations</div>
+      </div>
+      <div class="stat-card sd-card">
+        <div class="stat-val sd" id="sdFval">—</div>
+        <div class="stat-lbl">SD Final f*</div>
+      </div>
+      <div class="stat-card nm-card">
+        <div class="stat-val nm" id="nmFval">—</div>
+        <div class="stat-lbl">NM Final f*</div>
+      </div>
+      <div class="stat-card sd-card">
+        <div class="stat-val sd" id="sdTime">—</div>
+        <div class="stat-lbl">SD Time (ms)</div>
+      </div>
+      <div class="stat-card nm-card">
+        <div class="stat-val nm" id="nmTime">—</div>
+        <div class="stat-lbl">NM Time (ms)</div>
+      </div>
+      <div class="stat-card spd-card">
+        <div class="stat-val spd" id="speedup">—</div>
+        <div class="stat-lbl">Iter Speedup ×</div>
+      </div>
+    </div>
+
+    <!-- Plots row -->
+    <div class="plots-row">
+      <div class="plot-panel">
+        <div class="plot-title">
+          ◈ 3D Surface + Paths
+          <div class="plot-legend" style="margin:0;margin-left:auto;">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--sd)"></div>Steepest Descent</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--nm)"></div>Newton</div>
+          </div>
+        </div>
+        <div id="plot3d"></div>
+      </div>
+      <div class="plot-panel">
+        <div class="plot-title">
+          ⊕ Contour Map + Gradient Arrows
+        </div>
+        <div id="plot2d"></div>
+      </div>
+    </div>
+
+    <!-- Bottom section -->
+    <div class="bottom-section">
+
+      <!-- Convergence chart -->
+      <div class="bottom-panel">
+        <div class="panel-title">📈 Convergence</div>
+        <canvas id="convChart"></canvas>
+      </div>
+
+      <!-- Tables -->
+      <div class="bottom-panel">
+        <div class="panel-title">📊 Iteration Tables</div>
+        <div class="tables-split">
+          <div>
+            <div class="table-sub-title sd">● Steepest Descent</div>
+            <div class="tbl-wrap">
+              <table id="tableSd">
+                <thead><tr><th>#</th><th>x</th><th>y</th><th>f(x,y)</th><th>‖∇f‖</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+          <div>
+            <div class="table-sub-title nm">▲ Newton's Method</div>
+            <div class="tbl-wrap">
+              <table id="tableNm">
+                <thead><tr><th>#</th><th>x</th><th>y</th><th>f(x,y)</th><th>‖∇f‖</th></tr></thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Log -->
+      <div class="bottom-panel">
+        <div class="panel-title">📋 Detailed Log</div>
+        <div class="log-box" id="logBox">Waiting for run…</div>
+      </div>
+
+    </div>
+
+    <!-- Live bar -->
+    <div class="live-bar">
+      <div class="live-side sd-side" id="liveSD">Steepest Descent: —</div>
+      <div class="live-side nm-side" id="liveNM">Newton's Method: —</div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ═══════════════════════════════════════════════
+     JAVASCRIPT ENGINE
+═══════════════════════════════════════════════ -->
+<script>
+'use strict';
+
+/* ── 1. OBJECTIVE FUNCTIONS ── */
+const FUNCS = [
+  {
+    name: 'Elliptic Bowl', latex: 'f(x,y) = x² + 4y²',
+    domain: [-4,4,-3,3],
+    f:  (x,y) => x*x + 4*y*y,
+    g:  (x,y) => [2*x, 8*y],
+    H:  (x,y) => [[2,0],[0,8]]
+  },
+  {
+    name: 'Sphere', latex: 'f(x,y) = x² + y²',
+    domain: [-4,4,-4,4],
+    f:  (x,y) => x*x + y*y,
+    g:  (x,y) => [2*x, 2*y],
+    H:  (x,y) => [[2,0],[0,2]]
+  },
+  {
+    name: 'Rosenbrock', latex: 'f(x,y) = (1−x)² + 100(y−x²)²',
+    domain: [-2,2,-0.5,3],
+    f:  (x,y) => (1-x)**2 + 100*(y-x*x)**2,
+    g:  (x,y) => [-2*(1-x)-400*x*(y-x*x), 200*(y-x*x)],
+    H:  (x,y) => [[2-400*(y-3*x*x), -400*x],[-400*x, 200]]
+  },
+  {
+    name: 'Himmelblau', latex: 'f(x,y) = (x²+y−11)² + (x+y²−7)²',
+    domain: [-5,5,-5,5],
+    f:  (x,y) => (x*x+y-11)**2 + (x+y*y-7)**2,
+    g:  (x,y) => [4*x*(x*x+y-11)+2*(x+y*y-7), 2*(x*x+y-11)+4*y*(x+y*y-7)],
+    H:  (x,y) => [[12*x*x+4*y-44+2, 4*x+4*y],[4*x+4*y, 2+12*y*y+4*x-28]]
+  },
+  {
+    name: 'Beale', latex: 'f(x,y) = Σ(cₖ−x+x·yᵏ)²',
+    domain: [-4.5,4.5,-4.5,4.5],
+    f: (x,y) => {
+      const t1=(1.5-x+x*y)**2, t2=(2.25-x+x*y*y)**2, t3=(2.625-x+x*y*y*y)**2;
+      return t1+t2+t3;
+    },
+    g: (x,y) => {
+      const a=1.5-x+x*y, b=2.25-x+x*y*y, c=2.625-x+x*y*y*y;
+      return [2*a*(y-1)+2*b*(y*y-1)+2*c*(y*y*y-1),
+              2*a*x+2*b*2*x*y+2*c*3*x*y*y];
+    },
+    H: (x,y) => {
+      // numerical Hessian
+      const eps=1e-5, g0=FUNCS[4].g(x,y);
+      const gx=FUNCS[4].g(x+eps,y), gy=FUNCS[4].g(x,y+eps);
+      return [[(gx[0]-g0[0])/eps,(gy[0]-g0[0])/eps],
+              [(gx[1]-g0[1])/eps,(gy[1]-g0[1])/eps]];
+    }
+  }
+];
+
+/* ── 2. LINEAR ALGEBRA HELPERS ── */
+function matMul2(A,v){ return [A[0][0]*v[0]+A[0][1]*v[1], A[1][0]*v[0]+A[1][1]*v[1]]; }
+function matInv2(A){
+  const det = A[0][0]*A[1][1]-A[0][1]*A[1][0];
+  if(Math.abs(det)<1e-14) return null;
+  return [[A[1][1]/det,-A[0][1]/det],[-A[1][0]/det,A[0][0]/det]];
+}
+function norm2(v){ return Math.sqrt(v[0]*v[0]+v[1]*v[1]); }
+function dot2(a,b){ return a[0]*b[0]+a[1]*b[1]; }
+
+/* ── 3. STEEPEST DESCENT ── */
+function runSD(fn, x0, y0, maxIter, tol) {
+  const t0=performance.now(), hist=[];
+  let x=x0, y=y0;
+  for(let i=0; i<maxIter; i++){
+    const fv=fn.f(x,y), g=fn.g(x,y), gn=norm2(g), H=fn.H(x,y);
+    hist.push({iter:i,x,y,f:fv,gnorm:gn,grad:g.slice(),hess:H});
+    if(gn<tol) break;
+    // Exact line search: α = gᵀg / gᵀHg
+    const d=[-g[0],-g[1]];
+    const Hd=matMul2(H,d);
+    const dHd=dot2(d,Hd);
+    let alpha = Math.abs(dHd)>1e-14 ? dot2(g,g)/dHd : 0.01;
+    alpha=Math.max(Math.min(alpha,10),1e-10);
+    x-=alpha*g[0]; y-=alpha*g[1];
+  }
+  const fv=fn.f(x,y), g=fn.g(x,y);
+  hist.push({iter:hist.length,x,y,f:fv,gnorm:norm2(g),grad:g,hess:fn.H(x,y)});
+  return {hist, elapsed:performance.now()-t0};
+}
+
+/* ── 4. NEWTON'S METHOD ── */
+function runNM(fn, x0, y0, maxIter, tol, alpha) {
+  const t0=performance.now(), hist=[];
+  let x=x0, y=y0;
+  for(let i=0; i<maxIter; i++){
+    const fv=fn.f(x,y), g=fn.g(x,y), gn=norm2(g), H=fn.H(x,y);
+    hist.push({iter:i,x,y,f:fv,gnorm:gn,grad:g.slice(),hess:H});
+    if(gn<tol) break;
+    let Hinv=matInv2(H);
+    if(!Hinv){
+      // Tikhonov regularisation
+      const Hr=[[H[0][0]+1e-6,H[0][1]],[H[1][0],H[1][1]+1e-6]];
+      Hinv=matInv2(Hr)||[[1,0],[0,1]];
+    }
+    const p=matMul2(Hinv,g);
+    x-=alpha*p[0]; y-=alpha*p[1];
+  }
+  const fv=fn.f(x,y), g=fn.g(x,y);
+  hist.push({iter:hist.length,x,y,f:fv,gnorm:norm2(g),grad:g,hess:fn.H(x,y)});
+  return {hist, elapsed:performance.now()-t0};
+}
+
+/* ── 5. STATE ── */
+let STATE = {
+  funcIdx: 0,
+  sdHist: [], nmHist: [],
+  sdElapsed:0, nmElapsed:0,
+  step: 0, maxSteps: 0,
+  timer: null, paused: false, running: false
+};
+
+let convChart = null;
+
+/* ── 6. SURFACE + CONTOUR GRID ── */
+function buildGrid(fn, N=60){
+  const [x0,x1,y0,y1]=fn.domain;
+  const xs=[], ys=[], zs=[];
+  for(let i=0;i<N;i++) xs.push(x0+(x1-x0)*i/(N-1));
+  for(let j=0;j<N;j++) ys.push(y0+(y1-y0)*j/(N-1));
+  for(let j=0;j<N;j++){
+    const row=[];
+    for(let i=0;i<N;i++) row.push(fn.f(xs[i],ys[j]));
+    zs.push(row);
+  }
+  return {xs,ys,zs};
+}
+
+const PLOTLY_CFG={responsive:true,displaylogo:false,
+  modeBarButtonsToRemove:['toImage','sendDataToCloud']};
+
+const DARK_LAYOUT_BASE = {
+  paper_bgcolor:'#0C1220', plot_bgcolor:'#080D18',
+  font:{family:"'JetBrains Mono', monospace", color:'#8BA3C4', size:10},
+  margin:{l:10,r:10,t:36,b:10}
+};
+
+/* ── 7. INIT PLOTS ── */
+function initPlots(){
+  const fn=FUNCS[STATE.funcIdx];
+  const {xs,ys,zs}=buildGrid(fn,55);
+
+  // 3D surface
+  Plotly.newPlot('plot3d',[{
+    type:'surface', x:xs, y:ys, z:zs,
+    colorscale:[['0','#0D1421'],['0.25','#1E3A5F'],['0.6','#0EA5E9'],['1','#7DD3FC']],
+    opacity:0.65, showscale:false,
+    contours:{z:{show:true,color:'#1E293B',width:1}}
+  }],{
+    ...DARK_LAYOUT_BASE,
+    title:{text:'3D Surface',font:{size:11,color:'#8BA3C4'}},
+    scene:{
+      bgcolor:'#080D18',
+      xaxis:{title:'x',color:'#4B6480',gridcolor:'#1E293B',showbackground:false},
+      yaxis:{title:'y',color:'#4B6480',gridcolor:'#1E293B',showbackground:false},
+      zaxis:{title:'f(x,y)',color:'#4B6480',gridcolor:'#1E293B',showbackground:false},
+      camera:{eye:{x:1.5,y:1.5,z:1.0}}
+    }
+  }, PLOTLY_CFG);
+
+  // 2D contour
+  Plotly.newPlot('plot2d',[{
+    type:'contour', x:xs, y:ys, z:zs,
+    colorscale:[['0','#0D1421'],['0.3','#1E3A5F'],['0.7','#0EA5E9'],['1','#BAE6FD']],
+    contours:{coloring:'heatmap',showlabels:false,start:null,end:null,size:null},
+    ncontours:20, showscale:false, opacity:0.8
+  }],{
+    ...DARK_LAYOUT_BASE,
+    title:{text:'Contour Map',font:{size:11,color:'#8BA3C4'}},
+    xaxis:{title:'x',color:'#4B6480',gridcolor:'#1E293B',zeroline:false},
+    yaxis:{title:'y',color:'#4B6480',gridcolor:'#1E293B',zeroline:false,scaleanchor:'x'},
+    margin:{l:30,r:10,t:36,b:30}
+  }, PLOTLY_CFG);
+}
+
+/* ── 8. DRAW PATHS up to step ── */
+function drawPaths(step){
+  const sdN = Math.min(step+1, STATE.sdHist.length);
+  const nmN = Math.min(step+1, STATE.nmHist.length);
+
+  const sd=STATE.sdHist.slice(0,sdN);
+  const nm=STATE.nmHist.slice(0,nmN);
+
+  // 3D traces
+  const traces3d=[
+    // SD path
+    sd.length>1 ? {type:'scatter3d',mode:'lines',
+      x:sd.map(h=>h.x), y:sd.map(h=>h.y), z:sd.map(h=>h.f),
+      line:{color:'#22D3EE',width:4,dash:'dot'},name:'SD path',showlegend:false} : null,
+    // SD dots
+    sd.length ? {type:'scatter3d',mode:'markers',
+      x:sd.map(h=>h.x), y:sd.map(h=>h.y), z:sd.map(h=>h.f),
+      marker:{color:'#22D3EE',size:3,opacity:0.85},name:'SD',showlegend:false} : null,
+    // SD start
+    sd.length ? {type:'scatter3d',mode:'markers',
+      x:[sd[0].x],y:[sd[0].y],z:[sd[0].f],
+      marker:{color:'white',size:7,symbol:'diamond'},showlegend:false} : null,
+    // NM path
+    nm.length>1 ? {type:'scatter3d',mode:'lines',
+      x:nm.map(h=>h.x), y:nm.map(h=>h.y), z:nm.map(h=>h.f),
+      line:{color:'#F97316',width:4},name:'NM path',showlegend:false} : null,
+    // NM dots
+    nm.length ? {type:'scatter3d',mode:'markers',
+      x:nm.map(h=>h.x), y:nm.map(h=>h.y), z:nm.map(h=>h.f),
+      marker:{color:'#F97316',size:3,opacity:0.85},name:'NM',showlegend:false} : null,
+  ].filter(Boolean);
+
+  Plotly.addTraces('plot3d', traces3d).catch(()=>{});
+
+  // 2D traces + gradient arrows
+  const traces2d=[
+    sd.length>1 ? {type:'scatter',mode:'lines',
+      x:sd.map(h=>h.x), y:sd.map(h=>h.y),
+      line:{color:'#22D3EE',width:2.5,dash:'dot'},name:'Steepest Descent',showlegend:true} : null,
+    sd.length ? {type:'scatter',mode:'markers',
+      x:sd.map(h=>h.x), y:sd.map(h=>h.y),
+      marker:{color:'#22D3EE',size:5},name:'SD pts',showlegend:false} : null,
+    nm.length>1 ? {type:'scatter',mode:'lines',
+      x:nm.map(h=>h.x), y:nm.map(h=>h.y),
+      line:{color:'#F97316',width:2.5},name:"Newton's Method",showlegend:true} : null,
+    nm.length ? {type:'scatter',mode:'markers',
+      x:nm.map(h=>h.x), y:nm.map(h=>h.y),
+      marker:{color:'#F97316',size:5},name:'NM pts',showlegend:false} : null,
+    // Start marker
+    sd.length ? {type:'scatter',mode:'markers',
+      x:[sd[0].x],y:[sd[0].y],
+      marker:{color:'white',size:10,symbol:'star'},name:'Start',showlegend:false} : null,
+  ].filter(Boolean);
+
+  // Gradient arrows for last 3 SD steps
+  const fn=FUNCS[STATE.funcIdx];
+  const dom=fn.domain;
+  const scaleX=(dom[1]-dom[0])*0.06;
+  const scaleY=(dom[3]-dom[2])*0.06;
+  const arrows=[];
+  sd.slice(Math.max(0,sdN-4), sdN).forEach(h=>{
+    const gn=h.gnorm||1;
+    if(gn<1e-6) return;
+    const dx=-h.grad[0]/gn*scaleX;
+    const dy=-h.grad[1]/gn*scaleY;
+    arrows.push({
+      x:h.x, y:h.y, ax:h.x+dx, ay:h.y+dy,
+      xref:'x',yref:'y',axref:'x',ayref:'y',
+      arrowcolor:'#22D3EE',arrowwidth:1.5,arrowhead:2,arrowsize:0.8,opacity:0.6
+    });
+  });
+
+  Plotly.addTraces('plot2d', traces2d).catch(()=>{});
+  if(arrows.length){
+    Plotly.relayout('plot2d',{annotations:arrows}).catch(()=>{});
+  }
+}
+
+/* ── 9. CONVERGENCE CHART ── */
+function initConvChart(){
+  const ctx=document.getElementById('convChart').getContext('2d');
+  if(convChart) convChart.destroy();
+  convChart=new Chart(ctx,{
+    type:'line',
+    data:{
+      datasets:[
+        {label:'SD  f(x,y)',  borderColor:'#22D3EE',backgroundColor:'rgba(34,211,238,0.05)',
+         pointRadius:0,borderWidth:2,borderDash:[5,3],tension:0.1,data:[]},
+        {label:'NM  f(x,y)',  borderColor:'#F97316',backgroundColor:'rgba(249,115,22,0.05)',
+         pointRadius:0,borderWidth:2,tension:0.1,data:[]},
+        {label:'SD  ‖∇f‖', borderColor:'#67E8F9',backgroundColor:'transparent',
+         pointRadius:0,borderWidth:1.5,borderDash:[2,4],tension:0.1,data:[],yAxisID:'y2'},
+        {label:'NM  ‖∇f‖', borderColor:'#FDBA74',backgroundColor:'transparent',
+         pointRadius:0,borderWidth:1.5,borderDash:[2,4],tension:0.1,data:[],yAxisID:'y2'},
+      ]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, animation:false,
+      interaction:{mode:'index',intersect:false},
+      plugins:{
+        legend:{labels:{color:'#8BA3C4',font:{size:10,family:'JetBrains Mono'},boxWidth:20,padding:10}},
+        tooltip:{
+          backgroundColor:'#111827',borderColor:'#1E293B',borderWidth:1,
+          titleColor:'#8BA3C4',bodyColor:'#EEF4FF',
+          callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.parsed.y.toExponential(3)}`}
+        }
+      },
+      scales:{
+        x:{ticks:{color:'#4B6480',font:{size:9}},grid:{color:'#1E293B'},title:{display:true,text:'Iteration',color:'#4B6480',font:{size:9}}},
+        y:{type:'logarithmic',ticks:{color:'#4B6480',font:{size:9}},grid:{color:'#1E293B'},
+           title:{display:true,text:'f value',color:'#4B6480',font:{size:9}}},
+        y2:{type:'logarithmic',position:'right',ticks:{color:'#4B6480',font:{size:9}},
+            grid:{drawOnChartArea:false},title:{display:true,text:'‖∇f‖',color:'#4B6480',font:{size:9}}}
+      }
+    }
+  });
+}
+
+function updateConvChart(step){
+  if(!convChart) return;
+  const sdN=Math.min(step+1, STATE.sdHist.length);
+  const nmN=Math.min(step+1, STATE.nmHist.length);
+  const sd=STATE.sdHist.slice(0,sdN), nm=STATE.nmHist.slice(0,nmN);
+
+  convChart.data.datasets[0].data = sd.map(h=>({x:h.iter, y:Math.max(h.f,1e-16)}));
+  convChart.data.datasets[1].data = nm.map(h=>({x:h.iter, y:Math.max(h.f,1e-16)}));
+  convChart.data.datasets[2].data = sd.map(h=>({x:h.iter, y:Math.max(h.gnorm,1e-16)}));
+  convChart.data.datasets[3].data = nm.map(h=>({x:h.iter, y:Math.max(h.gnorm,1e-16)}));
+  convChart.update('none');
+}
+
+/* ── 10. TABLE FILL ── */
+function fmt(n,d=6){ return typeof n==='number'?n.toExponential(d):'—'; }
+function fmtN(n,d=4){ return typeof n==='number'?n.toFixed(d):'—'; }
+
+function fillTable(tblId, hist, colorVar){
+  const tbody=document.querySelector(`#${tblId} tbody`);
+  tbody.innerHTML='';
+  const MAX_ROWS=200;
+  const rows=hist.slice(0,MAX_ROWS);
+  rows.forEach((h,i)=>{
+    const tr=document.createElement('tr');
+    if(i===rows.length-1) tr.className='converged-row';
+    tr.innerHTML=`<td>${h.iter}</td><td>${fmtN(h.x)}</td><td>${fmtN(h.y)}</td><td>${fmt(h.f,3)}</td><td>${fmt(h.gnorm,2)}</td>`;
+    tbody.appendChild(tr);
+  });
+  // Scroll to bottom
+  const wrap=document.querySelector(`#${tblId}`).closest('.tbl-wrap');
+  if(wrap) wrap.scrollTop=wrap.scrollHeight;
+}
+
+/* ── 11. LOG ── */
+function buildLog(fn, x0, y0, sdR, nmR){
+  const div='-'.repeat(54);
+  const eq='='.repeat(54);
+  let out=`${eq}\n  OPTIMIZATION LABORATORY — RUN REPORT\n${eq}\n`;
+  out+=`  Function : ${fn.latex}\n`;
+  out+=`  Start    : x₀=${x0}  y₀=${y0}\n\n`;
+
+  function sec(name, h, elapsed){
+    out+=`${div}\n  ${name}\n${div}\n`;
+    h.slice().forEach(r=>{
+      out+=`  [${String(r.iter).padStart(4)}]  x=${r.x.toFixed(6).padStart(11)}  y=${r.y.toFixed(6).padStart(11)}`;
+      out+=`  f=${r.f.toExponential(4).padStart(12)}  ‖∇f‖=${r.gnorm.toExponential(3)}\n`;
+    });
+    const last=h[h.length-1];
+    out+=`\n  ✔  x*=(${last.x.toFixed(8)}, ${last.y.toFixed(8)})\n`;
+    out+=`     f* = ${last.f.toExponential(10)}\n`;
+    out+=`     Iterations : ${h.length-1}\n`;
+    out+=`     Runtime    : ${elapsed.toFixed(3)} ms\n\n`;
+  }
+
+  sec('STEEPEST DESCENT', sdR.hist, sdR.elapsed);
+  sec("NEWTON'S METHOD",  nmR.hist, nmR.elapsed);
+
+  const sn=sdR.hist.length-1, nn=nmR.hist.length-1;
+  out+=`${eq}\n  COMPARISON\n${eq}\n`;
+  out+=`  SD iterations : ${sn}\n`;
+  out+=`  NM iterations : ${nn}\n`;
+  out+=`  Speedup       : ${(sn/Math.max(nn,1)).toFixed(2)}× (Newton)\n${eq}`;
+  return out;
+}
+
+/* ── 12. STATS CARDS UPDATE ── */
+function updateStats(){
+  const sd=STATE.sdHist, nm=STATE.nmHist;
+  const sn=sd.length-1, nn=nm.length-1;
+  const sf=sd[sd.length-1].f, nf=nm[nm.length-1].f;
+  document.getElementById('sdIter').textContent=sn;
+  document.getElementById('nmIter').textContent=nn;
+  document.getElementById('sdFval').textContent=sf.toExponential(2);
+  document.getElementById('nmFval').textContent=nf.toExponential(2);
+  document.getElementById('sdTime').textContent=STATE.sdElapsed.toFixed(2);
+  document.getElementById('nmTime').textContent=STATE.nmElapsed.toFixed(2);
+  document.getElementById('speedup').textContent=(sn/Math.max(nn,1)).toFixed(1)+'×';
+}
+
+/* ── 13. LIVE BAR ── */
+function updateLive(step){
+  const sd=STATE.sdHist, nm=STATE.nmHist;
+  if(step<sd.length){
+    const h=sd[step];
+    document.getElementById('liveSD').textContent=
+      `SD  iter=${h.iter}  x=${h.x.toFixed(5)}  y=${h.y.toFixed(5)}  f=${h.f.toExponential(4)}  ‖∇f‖=${h.gnorm.toExponential(2)}`;
+  }
+  if(step<nm.length){
+    const h=nm[step];
+    document.getElementById('liveNM').textContent=
+      `NM  iter=${h.iter}  x=${h.x.toFixed(5)}  y=${h.y.toFixed(5)}  f=${h.f.toExponential(4)}  ‖∇f‖=${h.gnorm.toExponential(2)}`;
+  }
+}
+
+/* ── 14. RENDER STEP ── */
+function renderStep(step){
+  // Wipe traces added previously (keep trace 0 = surface/contour)
+  const p3=document.getElementById('plot3d');
+  const p2=document.getElementById('plot2d');
+  if(p3._fullData && p3._fullData.length>1){
+    const del=Array.from({length:p3._fullData.length-1},(_,i)=>i+1);
+    Plotly.deleteTraces('plot3d', del).catch(()=>{});
+  }
+  if(p2._fullData && p2._fullData.length>1){
+    const del=Array.from({length:p2._fullData.length-1},(_,i)=>i+1);
+    Plotly.deleteTraces('plot2d', del).catch(()=>{});
+    Plotly.relayout('plot2d',{annotations:[]}).catch(()=>{});
+  }
+
+  drawPaths(step);
+  updateConvChart(step);
+  updateLive(step);
+
+  // Progress
+  const pct=STATE.maxSteps>1 ? (step/(STATE.maxSteps-1)*100) : 100;
+  document.getElementById('progressFill').style.width=pct+'%';
+  document.getElementById('scrubLabel').textContent=`${step} / ${STATE.maxSteps-1}`;
+
+  // Sync scrubber
+  const sc=document.getElementById('stepScrubber');
+  if(parseInt(sc.value)!==step){ sc.value=step; }
+}
+
+/* ── 15. ANIMATION TICK ── */
+function tick(){
+  if(STATE.step>=STATE.maxSteps){
+    clearInterval(STATE.timer);
+    STATE.timer=null; STATE.running=false;
+    setStatus('done','complete');
+    document.getElementById('btnPause').disabled=true;
+    return;
+  }
+  renderStep(STATE.step);
+  STATE.step++;
+}
+
+/* ── 16. CONTROLS ── */
+function onRun(){
+  const fn=FUNCS[STATE.funcIdx];
+  const x0=parseFloat(document.getElementById('x0').value)||3;
+  const y0=parseFloat(document.getElementById('y0').value)||2;
+  const mi=parseInt(document.getElementById('maxIter').value)||300;
+  const tol=parseFloat(document.getElementById('tol').value)||1e-9;
+  const alpha=parseFloat(document.getElementById('newtonAlpha').value)||1.0;
+
+  if(STATE.timer) clearInterval(STATE.timer);
+  STATE.paused=false;
+  document.getElementById('btnPause').textContent='⏸  Pause';
+
+  setStatus('running','computing…');
+  document.getElementById('btnRun').disabled=true;
+
+  // Run in next tick so UI updates first
+  setTimeout(()=>{
+    const sdR=runSD(fn,x0,y0,mi,tol);
+    const nmR=runNM(fn,x0,y0,mi,tol,alpha);
+
+    STATE.sdHist=sdR.hist; STATE.nmHist=nmR.hist;
+    STATE.sdElapsed=sdR.elapsed; STATE.nmElapsed=nmR.elapsed;
+    STATE.maxSteps=Math.max(sdR.hist.length, nmR.hist.length);
+    STATE.step=0;
+
+    // Fill tables & log immediately
+    fillTable('tableSd', STATE.sdHist, '--sd');
+    fillTable('tableNm', STATE.nmHist, '--nm');
+    document.getElementById('logBox').textContent=buildLog(fn,x0,y0,sdR,nmR);
+    updateStats();
+
+    // Scrubber
+    const sc=document.getElementById('stepScrubber');
+    sc.max=STATE.maxSteps-1; sc.value=0; sc.disabled=false;
+
+    // Init fresh plots
+    initPlots();
+    initConvChart();
+
+    // Start animation
+    const interval=Math.max(30, 1060-parseInt(document.getElementById('speedSlider').value));
+    STATE.running=true;
+    STATE.timer=setInterval(tick, interval);
+    document.getElementById('btnPause').disabled=false;
+    document.getElementById('btnRun').disabled=false;
+    setStatus('running',`animating  ${STATE.maxSteps} steps`);
+  },0);
+}
+
+function onPause(){
+  if(!STATE.paused){
+    clearInterval(STATE.timer);
+    STATE.timer=null;
+    STATE.paused=true;
+    document.getElementById('btnPause').textContent='▶  Resume';
+    setStatus('done','paused');
+  } else {
+    const interval=Math.max(30, 1060-parseInt(document.getElementById('speedSlider').value));
+    STATE.timer=setInterval(tick, interval);
+    STATE.paused=false;
+    document.getElementById('btnPause').textContent='⏸  Pause';
+    setStatus('running','animating…');
+  }
+}
+
+function onReset(){
+  if(STATE.timer){ clearInterval(STATE.timer); STATE.timer=null; }
+  STATE.sdHist=[]; STATE.nmHist=[];
+  STATE.step=0; STATE.maxSteps=0;
+  STATE.running=false; STATE.paused=false;
+
+  initPlots();
+  initConvChart();
+  document.querySelector('#tableSd tbody').innerHTML='';
+  document.querySelector('#tableNm tbody').innerHTML='';
+  document.getElementById('logBox').textContent='Waiting for run…';
+  document.getElementById('liveSD').textContent='Steepest Descent: —';
+  document.getElementById('liveNM').textContent="Newton's Method: —";
+  document.getElementById('progressFill').style.width='0%';
+  document.getElementById('scrubLabel').textContent='— / —';
+  document.getElementById('stepScrubber').value=0;
+  document.getElementById('stepScrubber').disabled=true;
+  document.getElementById('btnPause').disabled=true;
+  document.getElementById('btnPause').textContent='⏸  Pause';
+  ['sdIter','nmIter','sdFval','nmFval','sdTime','nmTime','speedup'].forEach(id=>{
+    document.getElementById(id).textContent='—';
+  });
+  setStatus('','ready');
+}
+
+function onScrub(val){
+  if(!STATE.sdHist.length) return;
+  if(STATE.timer){ clearInterval(STATE.timer); STATE.timer=null; }
+  STATE.step=parseInt(val);
+  renderStep(STATE.step);
+  document.getElementById('scrubLabel').textContent=`${STATE.step} / ${STATE.maxSteps-1}`;
+}
+
+function onFuncChanged(){
+  STATE.funcIdx=parseInt(document.getElementById('funcSelect').value);
+  const fn=FUNCS[STATE.funcIdx];
+  document.getElementById('funcBadge').textContent=fn.latex;
+  document.getElementById('funcFormula').textContent=fn.latex;
+  onReset();
+}
+
+function setStatus(cls, text){
+  const dot=document.getElementById('statusDot');
+  const txt=document.getElementById('statusText');
+  dot.className='status-dot'+(cls?' '+cls:'');
+  txt.textContent=text;
+}
+
+/* ── 17. BOOT ── */
+window.addEventListener('DOMContentLoaded',()=>{
+  initPlots();
+  initConvChart();
+  setStatus('','ready — configure and press Run');
+});
+</script>
+</body>
+</html>
